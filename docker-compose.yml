@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: wildguard-db
+    environment:
+      POSTGRES_DB: wildguard
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - wildguard-network
+
+  mqtt:
+    image: eclipse-mosquitto:2.0
+    container_name: wildguard-mqtt
+    ports:
+      - "1883:1883"
+      - "9001:9001"
+    volumes:
+      - ./backend/mqtt/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - mqtt_data:/mosquitto/data
+      - mqtt_logs:/mosquitto/log
+    networks:
+      - wildguard-network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: wildguard-backend
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=postgres
+      - MQTT_BROKER=mqtt
+    ports:
+      - "3000:3000"
+    depends_on:
+      - postgres
+      - mqtt
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - wildguard-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: wildguard-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - wildguard-network
+
+volumes:
+  postgres_data:
+  mqtt_data:
+  mqtt_logs:
+
+networks:
+  wildguard-network:
+    driver: bridge
